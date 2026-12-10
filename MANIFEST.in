@@ -1,0 +1,2 @@
+include README.md
+recursive-include src/termux_backup/engines *.sh

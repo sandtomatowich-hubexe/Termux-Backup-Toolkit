@@ -17,17 +17,17 @@ Pip provides its own installation/download display; the toolkit does not emulate
 ## Usage
 
 ```sh
-termux-backup                 # Interactive menu (requires a terminal)
-termux-backup backup          # Run existing backup engine
-termux-backup restore         # Restore from the engine's default location
-termux-backup restore /path/to/Termux-Backup
-termux-backup demo            # Select backup or restore demo
-termux-backup demo backup
-termux-backup demo restore
-termux-backup help
-termux-backup about
-termux-backup --help
-termux-backup --version
+tbackup                 # Interactive menu (requires a terminal)
+tbackup backup          # Run existing backup engine
+tbackup restore         # Restore from the engine's default location
+tbackup restore /path/to/Termux-Backup
+tbackup demo            # Select backup or restore demo
+tbackup demo backup
+tbackup demo restore
+tbackup help
+tbackup about
+tbackup --help
+tbackup --version
 ```
 
 With no arguments, a terminal session receives the menu. In non-interactive use, the command prints usage and returns a nonzero status instead of waiting for input. Engine output is passed through, and the engine's exit status is returned.
@@ -45,8 +45,6 @@ Checked before a real operation (backup and restore only need their own list):
 Missing commands are listed with a `pkg install` command. Nothing is installed automatically by the CLI. The restore engine itself runs `pkg update` and `pkg install` after you confirm. Demo mode needs only Bash for the CLI checks.
 
 Exit codes: `2` invalid usage, `127` unsupported platform, missing dependency or engine; otherwise the engine's status.
-
-**Name conflict:** Termux's `termux-tools` package also provides a `termux-backup` command. Installing this package can overwrite it, and uninstalling can remove it. `pkg reinstall termux-tools` should restore it.
 
 ## Before you rely on a backup
 

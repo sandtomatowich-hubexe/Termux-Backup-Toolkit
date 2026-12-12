@@ -18,7 +18,7 @@ class CliTests(unittest.TestCase):
         for args in (["help"], ["--help"]):
             with self.subTest(args=args), contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(cli.main(list(args)), 0)
-                self.assertIn("termux-backup backup", out.getvalue())
+                self.assertIn("tbackup backup", out.getvalue())
 
     def test_version(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:

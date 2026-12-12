@@ -23,7 +23,7 @@ classifiers = [
 ]
 
 [project.scripts]
-termux-backup = "termux_backup.cli:main"
+tbackup = "termux_backup.cli:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }

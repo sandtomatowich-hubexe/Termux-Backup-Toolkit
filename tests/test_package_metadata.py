@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class PackageMetadataTests(unittest.TestCase):
     def test_console_entry_point(self):
         metadata = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertRegex(metadata, r'termux-backup\s*=\s*"termux_backup\.cli:main"')
+        self.assertRegex(metadata, r'tbackup\s*=\s*"termux_backup\.cli:main"')
 
     def test_engine_package_data_configured_for_wheel_and_sdist(self):
         pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")

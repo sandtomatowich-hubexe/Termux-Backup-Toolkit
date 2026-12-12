@@ -9,16 +9,16 @@ from .runtime import execute
 
 
 USAGE = """Usage:
-  termux-backup
-  termux-backup backup
-  termux-backup restore [BACKUP_DIR]
-  termux-backup demo
-  termux-backup demo backup
-  termux-backup demo restore
-  termux-backup help
-  termux-backup about
-  termux-backup --help
-  termux-backup --version
+  tbackup
+  tbackup backup
+  tbackup restore [BACKUP_DIR]
+  tbackup demo
+  tbackup demo backup
+  tbackup demo restore
+  tbackup help
+  tbackup about
+  tbackup --help
+  tbackup --version
 """
 
 

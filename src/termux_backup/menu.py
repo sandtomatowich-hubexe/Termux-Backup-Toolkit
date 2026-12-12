@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 
 from .dispatcher import EngineDispatcher
+from .runtime import execute
 
 
 MENU = """TERMUX BACKUP TOOLKIT
@@ -23,41 +24,52 @@ DEMO_MENU = """DEMO MODE
 """
 
 
+def _read(prompt: str) -> str | None:
+    try:
+        return input(prompt).strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return None
+
+
+def _demo_menu(dispatcher: EngineDispatcher) -> int | None:
+    """Return an exit status, or None when the user chooses Back."""
+    while True:
+        print("\n" + DEMO_MENU)
+        choice = _read("Select demo mode: ")
+        if choice is None:
+            return 130
+        if choice == "0":
+            return None
+        if choice in ("1", "2"):
+            command = "backup" if choice == "1" else "restore"
+            return execute(dispatcher, command, demo=True)
+        print("Invalid selection. Enter 0, 1, or 2.")
+
+
 def run_menu(dispatcher: EngineDispatcher, demo_only: bool = False) -> int:
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print("Error: the interactive menu requires a terminal.", file=sys.stderr)
         return 2
 
+    if demo_only:
+        status = _demo_menu(dispatcher)
+        if status is not None:
+            return status
+
     while True:
-        print("\n" + (DEMO_MENU if demo_only else MENU))
-        prompt = "Select demo mode: " if demo_only else "Select an option: "
-        try:
-            choice = input(prompt).strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
+        print("\n" + MENU)
+        choice = _read("Select an option: ")
+        if choice is None:
             return 130
-
-        if demo_only:
-            if choice == "1":
-                return dispatcher.run("backup", ["--demo"])
-            if choice == "2":
-                return dispatcher.run("restore", ["--demo"])
-            if choice == "0":
-                return run_menu(dispatcher)
-            print("Invalid selection. Enter 0, 1, or 2.")
-            continue
-
-        if choice == "1":
-            status = dispatcher.run("backup")
+        if choice in ("1", "2"):
+            command = "backup" if choice == "1" else "restore"
+            status = execute(dispatcher, command)
             if status != 0:
-                print(f"Backup failed (exit code {status}).")
-        elif choice == "2":
-            status = dispatcher.run("restore")
-            if status != 0:
-                print(f"Restore failed (exit code {status}).")
+                print(f"{command.title()} failed (exit code {status}).")
         elif choice == "3":
-            status = run_menu(dispatcher, demo_only=True)
-            if status not in (0, 130):
+            status = _demo_menu(dispatcher)
+            if status not in (None, 0, 130):
                 print(f"Demo failed (exit code {status}).")
         elif choice == "4":
             from .cli import USAGE

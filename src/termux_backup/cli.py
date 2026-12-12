@@ -5,7 +5,7 @@ import sys
 from . import __version__
 from .dispatcher import EngineDispatcher
 from .menu import run_menu
-from .platform import is_termux, missing_runtime_dependencies
+from .runtime import execute
 
 
 USAGE = """Usage:
@@ -31,68 +31,54 @@ Supported environment: Android Termux only
 """
 
 
-def print_dependency_guidance(missing: list[str]) -> int:
-    print("Error: required runtime dependencies are missing:", file=sys.stderr)
-    for name in missing:
-        print(f"  - {name}", file=sys.stderr)
-    print("\nThese utilities are required by the existing Bash backup/restore engines.", file=sys.stderr)
-    print("In Termux, inspect package availability and install dependencies explicitly, for example:", file=sys.stderr)
-    print("  pkg install bash tar coreutils dpkg-procps pkg-config", file=sys.stderr)
-    print("\nThe toolkit does not install system packages automatically.", file=sys.stderr)
-    return 127
-
-
-def validate_runtime() -> int | None:
-    if not is_termux():
-        print("Error: Termux Backup Toolkit currently supports Android Termux only.", file=sys.stderr)
-        return 127
-
-    missing = missing_runtime_dependencies()
-    if missing:
-        return print_dependency_guidance(missing)
-    return None
+def usage_error(message: str) -> int:
+    print(f"Error: {message}", file=sys.stderr)
+    print(USAGE, file=sys.stderr)
+    return 2
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
 
-    if args in (["--help"], ["help"]):
-        print(USAGE)
-        return 0
-    if args in (["--version"], ["version"]):
-        print(__version__)
-        return 0
-    if args in (["--about"], ["about"]):
-        print(ABOUT)
-        return 0
-
     if not args:
         if not sys.stdin.isatty() or not sys.stdout.isatty():
-            print("Error: no interactive terminal detected.", file=sys.stderr)
-            print(USAGE, file=sys.stderr)
-            return 2
+            return usage_error("no interactive terminal detected.")
         return run_menu(EngineDispatcher())
 
-    dispatcher = EngineDispatcher()
-    command = args[0]
+    command, rest = args[0], args[1:]
+    info = {
+        "help": USAGE, "--help": USAGE,
+        "version": __version__, "--version": __version__,
+        "about": ABOUT, "--about": ABOUT,
+    }
 
+    if command in info:
+        if rest:
+            return usage_error(f"unexpected argument: {rest[0]}")
+        print(info[command])
+        return 0
     if command == "backup":
-        runtime_error = validate_runtime()
-        return runtime_error if runtime_error is not None else dispatcher.run("backup")
+        if rest:
+            return usage_error(f"unexpected argument: {rest[0]}")
+        return execute(EngineDispatcher(), "backup")
     if command == "restore":
-        runtime_error = validate_runtime()
-        return runtime_error if runtime_error is not None else dispatcher.run("restore", args[1:])
+        if len(rest) > 1:
+            return usage_error(f"unexpected argument: {rest[1]}")
+        # The engine reads "" as the default path and "--demo" as a flag.
+        if rest and (not rest[0] or rest[0].startswith("-")):
+            return usage_error(f"invalid backup directory: {rest[0]!r}")
+        return execute(EngineDispatcher(), "restore", rest)
     if command == "demo":
-        if len(args) == 1:
+        if not rest:
             return run_menu(EngineDispatcher(), demo_only=True)
-        if args[1] == "backup":
-            return dispatcher.run("backup", ["--demo"])
-        if args[1] == "restore":
-            return dispatcher.run("restore", ["--demo"])
-        print("Error: demo mode must be 'backup' or 'restore'.", file=sys.stderr)
-        print(USAGE, file=sys.stderr)
-        return 2
+        if len(rest) > 1:
+            return usage_error(f"unexpected argument: {rest[1]}")
+        if rest[0] not in ("backup", "restore"):
+            return usage_error("demo mode must be 'backup' or 'restore'.")
+        return execute(EngineDispatcher(), rest[0], demo=True)
 
-    print(f"Error: unknown command: {command}", file=sys.stderr)
-    print(USAGE, file=sys.stderr)
-    return 2
+    return usage_error(f"unknown command: {command}")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

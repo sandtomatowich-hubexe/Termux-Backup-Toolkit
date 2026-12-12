@@ -6,13 +6,7 @@ A lightweight Python command-line interface for the existing Termux backup and r
 
 ## Install
 
-In Termux, install from PyPI once published:
-
-```sh
-python -m pip install termux-backup-toolkit
-```
-
-This repository branch is not published to PyPI. For local development, from a checkout:
+This package is not published to PyPI. In Termux, from a checkout:
 
 ```sh
 python -m pip install .
@@ -42,7 +36,22 @@ Demo commands invoke the corresponding existing engine with `--demo`. They are v
 
 ## Runtime requirements
 
-The existing engines require Bash and Termux utilities including `tar`, `sha256sum`, `pkg`, `dpkg-query`, `du`, `df`, `awk`, `sed`, `xargs`, `mktemp`, `date`, `uname`, and `numfmt`. If dependencies are missing, the CLI reports the missing commands and shows a Termux package command. It does not install dependencies automatically.
+Checked before a real operation (backup and restore only need their own list):
+
+- Backup: `bash sh cat cut date dpkg-query du gzip ls mkdir mktemp numfmt pkg rm sed sha256sum sleep tar uname`
+- Restore: `awk bash cat gzip mktemp pkg rm sha256sum sleep tar xargs`
+- Optional, not checked: `clear stty getprop wc`, plus commands used only for the banner or best-effort steps
+
+Missing commands are listed with a `pkg install` command. Nothing is installed automatically by the CLI. The restore engine itself runs `pkg update` and `pkg install` after you confirm. Demo mode needs only Bash for the CLI checks.
+
+Exit codes: `2` invalid usage, `127` unsupported platform, missing dependency or engine; otherwise the engine's status.
+
+**Name conflict:** Termux's `termux-tools` package also provides a `termux-backup` command. Installing this package can overwrite it, and uninstalling can remove it. `pkg reinstall termux-tools` should restore it.
+
+## Before you rely on a backup
+
+- Run `termux-setup-storage` first. Without it the backup directory is created inside HOME, not in shared storage.
+- The restore engine does **not** extract `termux-prefix.tar.gz`. It reinstalls the package list and restores HOME and `.termux`.
 
 ## Existing engine behavior and limitations
 

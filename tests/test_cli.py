@@ -1,6 +1,7 @@
 import contextlib
 import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -42,13 +43,13 @@ class CliTests(unittest.TestCase):
         self.assertIn("no interactive terminal", err.getvalue())
 
     def test_backup_dispatch_propagates_exit_status(self):
-        with mock.patch.object(cli, "validate_runtime", return_value=None), \
+        with mock.patch("termux_backup.runtime.validate_runtime", return_value=None), \
              mock.patch.object(cli.EngineDispatcher, "run", return_value=17) as run:
             self.assertEqual(cli.main(["backup"]), 17)
-        run.assert_called_once_with("backup")
+        run.assert_called_once_with("backup", [])
 
     def test_restore_argument_is_forwarded(self):
-        with mock.patch.object(cli, "validate_runtime", return_value=None), \
+        with mock.patch("termux_backup.runtime.validate_runtime", return_value=None), \
              mock.patch.object(cli.EngineDispatcher, "run", return_value=0) as run:
             self.assertEqual(cli.main(["restore", "/tmp/saved backup"]), 0)
         run.assert_called_once_with("restore", ["/tmp/saved backup"])
@@ -74,7 +75,7 @@ class DispatcherTests(unittest.TestCase):
             EngineDispatcher().engine_path("other")
 
     def test_executes_engine_outside_checkout_and_propagates_status(self):
-        with unittest.mock_tmpdir() as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             engine_dir = Path(tmp) / "engines"
             engine_dir.mkdir()
             engine = engine_dir / "Sep-Termux-Backup-v2.sh"
@@ -82,6 +83,54 @@ class DispatcherTests(unittest.TestCase):
             dispatcher = EngineDispatcher(engine_dir)
             with mock.patch.object(dispatcher, "bash_executable", return_value="/bin/sh"):
                 self.assertEqual(dispatcher.run("backup"), 23)
+
+    def test_missing_bash(self):
+        dispatcher = EngineDispatcher()
+        with mock.patch.object(dispatcher, "bash_executable", side_effect=FileNotFoundError("Bash not found")), \
+             contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(dispatcher.run("backup"), 127)
+        self.assertIn("Bash not found", err.getvalue())
+
+    def test_missing_engine(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(EngineDispatcher(Path(tmp)).run("restore"), 127)
+
+    def test_unstartable_process(self):
+        with mock.patch("subprocess.Popen", side_effect=PermissionError("denied")), \
+             contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(EngineDispatcher().run("backup"), 127)
+        self.assertIn("denied", err.getvalue())
+
+
+class ValidationTests(unittest.TestCase):
+    def check_rejected(self, args):
+        with mock.patch.object(cli.EngineDispatcher, "run") as run, \
+             contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.main(args), 2, args)
+        run.assert_not_called()
+
+    def test_bad_arguments(self):
+        for args in (["backup", "x"], ["restore", "a", "b"], ["restore", ""],
+                     ["restore", "--demo"], ["demo", "x"], ["demo", "backup", "x"],
+                     ["help", "x"], ["--version", "x"]):
+            with self.subTest(args=args):
+                self.check_rejected(args)
+
+    def test_non_termux_blocks_real_operations(self):
+        for command in ("backup", "restore"):
+            with mock.patch.dict("os.environ", {"PREFIX": "/usr"}), \
+                 mock.patch.object(cli.EngineDispatcher, "run") as run, \
+                 contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(cli.main([command]), 127)
+            run.assert_not_called()
+
+    def test_all_missing_dependencies_reported(self):
+        with mock.patch.dict("os.environ", {"PREFIX": "/data/data/com.termux/files/usr"}), \
+             mock.patch("shutil.which", return_value=None), \
+             contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(cli.main(["restore"]), 127)
+        for text in ("gzip", "xargs (package: findutils)", "pkg install"):
+            self.assertIn(text, err.getvalue())
 
 
 if __name__ == "__main__":

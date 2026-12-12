@@ -1,2 +1,4 @@
 include README.md
 recursive-include src/termux_backup/engines *.sh
+include Sep-Termux-Backup-v2.sh Sep-Termux-Restore-v2.sh
+recursive-include tests *.py

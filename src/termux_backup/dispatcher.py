@@ -1,8 +1,13 @@
+from __future__ import annotations
+
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Sequence
+
+TERMUX_BASH = "/data/data/com.termux/files/usr/bin/bash"
 
 
 class EngineDispatcher:
@@ -18,26 +23,32 @@ class EngineDispatcher:
         return self.engine_dir / f"Sep-Termux-{suffix}-v2.sh"
 
     def bash_executable(self) -> str:
-        termux_bash = "/data/data/com.termux/files/usr/bin/bash"
-        if os.path.isfile(termux_bash):
-            return termux_bash
-        system_bash = shutil.which("bash")
-        if system_bash:
-            return system_bash
-        raise FileNotFoundError("Bash is required to run the backup and restore engines")
+        if os.path.isfile(TERMUX_BASH):
+            return TERMUX_BASH
+        found = shutil.which("bash")
+        if found:
+            return found
+        raise FileNotFoundError("Bash not found. In Termux run: pkg install bash")
 
     def run(self, name: str, arguments: Sequence[str] = ()) -> int:
         engine = self.engine_path(name)
         if not engine.is_file():
-            print(f"Error: bundled engine not found: {engine}", file=os.sys.stderr)
+            print(f"Error: bundled engine not found: {engine}\nReinstall termux-backup-toolkit.",
+                  file=sys.stderr)
             return 127
-
-        command = [self.bash_executable(), str(engine), *arguments]
         try:
-            result = subprocess.run(command, check=False)
-            return result.returncode
-        except KeyboardInterrupt:
-            return 130
-        except FileNotFoundError as exc:
-            print(f"Error: {exc}", file=os.sys.stderr)
+            process = subprocess.Popen([self.bash_executable(), str(engine), *arguments])
+        except OSError as exc:
+            print(f"Error: could not start the {name} engine: {exc}", file=sys.stderr)
             return 127
+        while True:
+            try:
+                code = process.wait()
+                break
+            except KeyboardInterrupt:
+                # Ctrl+C also reaches the engine; let its own trap clean up.
+                continue
+        if code < 0:
+            print(f"Error: {name} engine was terminated by signal {-code}.", file=sys.stderr)
+            return 128 - code
+        return code

@@ -19,5 +19,6 @@ src/termux_backup_toolkit.egg-info/entry_points.txt
 src/termux_backup_toolkit.egg-info/top_level.txt
 tests/test_cli.py
 tests/test_distributions.py
+tests/test_engines_sandbox.py
 tests/test_menu.py
 tests/test_package_metadata.py

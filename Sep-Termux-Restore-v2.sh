@@ -227,15 +227,37 @@ step "Updating package repositories"
 pkg update -y || fail "pkg update failed."
 
 step "Restoring package set"
+SKIPPED_PKGS=$(mktemp)
 if [[ -s "$BACKUP_DIR/packages-clean.txt" ]]; then
-  xargs -r pkg install -y < "$BACKUP_DIR/packages-clean.txt" || true
+  # Packages missing from the current repository would make one big install fail, so filter them out first.
+  avail=$(mktemp)
+  while IFS= read -r name; do
+    [[ -n $name ]] || continue
+    if apt-cache show "$name" >/dev/null 2>&1; then echo "$name" >> "$avail"; else echo "$name" >> "$SKIPPED_PKGS"; fi
+  done < "$BACKUP_DIR/packages-clean.txt"
+  if [[ -s $avail ]] && ! xargs -r pkg install -y < "$avail"; then
+    printf "\n  ${YELLOW}⚠${RESET} Bulk install failed. Retrying one package at a time.\n"
+    while IFS= read -r name; do
+      pkg install -y "$name" </dev/null >/dev/null 2>&1 || echo "$name" >> "$SKIPPED_PKGS"
+    done < "$avail"
+  fi
+  rm -f "$avail"
 fi
 
 step "Restoring HOME files"
 tmp=$(mktemp)
 run "Reading archive" bash -c 'tar -tzvf "$1" | awk "{s+=\$3} END {printf \"%.0f\", s}" > "$2"' _ "$BACKUP_DIR/termux-home.tar.gz" "$tmp"
 total=$(cat "$tmp"); rm -f "$tmp"
-( set -o pipefail; LC_ALL=C.UTF-8 tar --checkpoint=51 --checkpoint-action=echo='#' -xzf "$BACKUP_DIR/termux-home.tar.gz" -C "$HOME" 2>&1 | meter "$total" ) || fail "HOME restore failed."
+tar_log=$(mktemp); tar_rc=$(mktemp)
+# Unreadable-time warnings on read-only files are harmless and are counted instead of printed.
+( set -o pipefail; { LC_ALL=C.UTF-8 tar --checkpoint=51 --checkpoint-action=echo='#' -xzf "$BACKUP_DIR/termux-home.tar.gz" -C "$HOME" 2>&1; echo $? > "$tar_rc"; } | tee "$tar_log" | grep --line-buffered -v ': Cannot utime: ' | meter "$total" )
+rc=$(cat "$tar_rc" 2>/dev/null); rc=${rc:-2}
+time_warnings=$(grep -c ': Cannot utime: ' "$tar_log")
+if ((rc > 1)); then
+  real_errors=$(grep '^tar:' "$tar_log" | grep -vE ': Cannot utime: |: #$|Exiting with failure status')
+  [[ -z $real_errors ]] || fail "HOME restore failed."
+fi
+rm -f "$tar_log" "$tar_rc"
 
 step "Restoring .termux configuration"
 if tar -tzf "$BACKUP_DIR/termux-config.tar.gz" >/dev/null 2>&1; then
@@ -248,5 +270,11 @@ chmod 600 "$HOME"/.ssh/* 2>/dev/null || true
 
 printf "\n${GREEN}${BOLD}  ✓ RESTORE COMPLETE${RESET}\n"
 printf "  ${DIM}Restart Termux for the cleanest result.${RESET}\n"
+((${time_warnings:-0} > 0)) && printf "  ${DIM}File dates could not be set on %s read-only files (contents are fine).${RESET}\n" "$time_warnings"
+if [[ -s $SKIPPED_PKGS ]]; then
+  printf "  ${YELLOW}⚠${RESET} %s packages were not installed (not in the repository or failed):\n" "$(wc -l < "$SKIPPED_PKGS")"
+  sed 's/^/      /' "$SKIPPED_PKGS"
+fi
+rm -f "$SKIPPED_PKGS"
 printf "  ${DIM}Note: programs installed outside pkg (pip, npm, custom builds) are not reinstalled.${RESET}\n"
 printf "  ${DIM}termux-prefix.tar.gz was not extracted; it is kept in the backup folder.${RESET}\n\n"

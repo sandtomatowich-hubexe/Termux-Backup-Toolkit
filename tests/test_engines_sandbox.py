@@ -27,9 +27,10 @@ class SandboxTests(unittest.TestCase):
         (self.home / "notes.txt").write_text("version one")
         (self.prefix / "tool").write_text("x")
         for name, body in {
-            "pkg": 'if [ "$1" = list-installed ]; then echo "bash/stable 5.2 arm [installed]"; fi\necho "$@" >> "$STUB_LOG"',
+            "pkg": 'if [ "$1" = list-installed ]; then echo "bash/stable 5.2 arm [installed]"; echo "ghost-pkg/stable 1 arm [installed]"; fi\necho "$@" >> "$STUB_LOG"',
             "dpkg-query": 'printf "bash\\t5.2\\n"',
             "getprop": "true",
+            "apt-cache": '[ "$2" != ghost-pkg ]',
         }.items():
             stub = self.stubs / name
             stub.write_text("#!/bin/sh\n" + body + "\n")
@@ -94,6 +95,40 @@ class SandboxTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((fresh / "notes.txt").read_text(), "version one")
         self.assertIn("install -y bash", (self.root / "stub.log").read_text())
+        self.assertIn("ghost-pkg", result.stdout)
+        self.assertNotIn("install -y ghost-pkg", (self.root / "stub.log").read_text())
+
+    def fake_tar(self, errors):
+        """A tar that extracts for real, then reports the given errors and exits 2."""
+        folder = self.root / "faketar"
+        folder.mkdir()
+        real = shutil.which("tar")
+        (folder / "tar").write_text(
+            f'#!/bin/bash\n{real} "$@" 2>/dev/null\nrc=$?\ncase " $* " in *" -x"*) printf "{errors}" >&2; exit 2;; esac\nexit $rc\n')
+        (folder / "tar").chmod(0o755)
+        return str(folder)
+
+    def restore_fresh(self, **kw):
+        fresh = self.root / "fresh-home"
+        fresh.mkdir()
+        result = self.run_engine("Sep-Termux-Restore-v2.sh", str(self.backup_dir), home=fresh,
+                                 stdin="RESTORE\n", **kw)
+        return fresh, result
+
+    def test_restore_tolerates_timestamp_warnings(self):
+        self.assertEqual(self.backup().returncode, 0)
+        path = self.fake_tar("tar: ./a: Cannot utime: Permission denied\\ntar: Exiting with failure status due to previous errors\\n")
+        fresh, result = self.restore_fresh(extra_path=path)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((fresh / "notes.txt").read_text(), "version one")
+        self.assertIn("read-only files", result.stdout)
+
+    def test_restore_still_fails_on_real_tar_errors(self):
+        self.assertEqual(self.backup().returncode, 0)
+        path = self.fake_tar("tar: ./b: Cannot open: Permission denied\\ntar: Exiting with failure status due to previous errors\\n")
+        _, result = self.restore_fresh(extra_path=path)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("HOME restore failed", result.stdout + result.stderr)
 
     def test_restore_requires_confirmation_and_valid_backup(self):
         self.assertEqual(self.backup().returncode, 0)

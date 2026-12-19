@@ -39,7 +39,7 @@ Demo commands invoke the corresponding existing engine with `--demo`. They are v
 Checked before a real operation (backup and restore only need their own list):
 
 - Backup: `bash sh cat cut date dpkg-query du gzip ls mkdir mktemp numfmt pkg rm sed sha256sum sleep tar uname`
-- Restore: `awk bash cat gzip mktemp pkg rm sha256sum sleep tar xargs`
+- Restore: `apt-cache awk bash cat gzip mktemp pkg rm sha256sum sleep tar xargs`
 - Optional, not checked: `clear stty getprop wc`, plus commands used only for the banner or best-effort steps
 
 Missing commands are listed with a `pkg install` command. Nothing is installed automatically by the CLI. The restore engine itself runs `pkg update` and `pkg install` after you confirm. Demo mode needs only Bash for the CLI checks.

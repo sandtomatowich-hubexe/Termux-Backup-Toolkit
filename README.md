@@ -46,16 +46,22 @@ Missing commands are listed with a `pkg install` command. Nothing is installed a
 
 Exit codes: `2` invalid usage, `127` unsupported platform, missing dependency or engine; otherwise the engine's status.
 
-## Before you rely on a backup
+## How backups work
 
-- Run `termux-setup-storage` first. Without it the backup directory is created inside HOME, not in shared storage.
-- The restore engine does **not** extract `termux-prefix.tar.gz`. It reinstalls the package list and restores HOME and `.termux`.
+- Run `termux-setup-storage` once. Backup refuses to run without shared storage.
+- Each backup is built in `Termux-Backup-incomplete`, checked, then moved into place as `Termux-Backup`. If anything fails, the previous backup is untouched and the incomplete folder is deleted.
+- The newest backup is `Termux-Backup`; the one before it is kept as `Termux-Backup-previous`. Older ones are deleted. Every backup is a full copy (not incremental), so keep enough free space for two.
+- Restore the older one with `tbackup restore ~/storage/shared/Termux-Backup-previous`.
+- Restore reinstalls the package list and restores HOME and `.termux`. It does **not** extract `termux-prefix.tar.gz`, and programs installed outside `pkg` (pip, npm, custom builds) are not reinstalled.
+- Restore is meant for a fresh Termux install. Do not test it on a Termux you care about.
 
-## Existing engine behavior and limitations
+## Limitations
 
-The original Bash engines are retained as the operation layer. Backup naming, archive layout, manifest/checksum format, package list, metadata, progress display, restore behavior, and existing backups are intended to remain compatible.
-
-The engines have previously identified limitations: selected errors are ignored by the scripts, restore extracts into the current HOME without a rollback mechanism, and interrupted operations may leave partial state. These are not changed by the Python integration. Review the engine behavior and ensure you have a separate copy of important data before restoring.
+- Termux (Android) only; Linux is not supported.
+- Restore extracts into the current HOME with no rollback, and an interrupted restore can leave partial state.
+- Backups are full copies, with one previous backup kept.
+- The Bash engines were changed in 2.1.0 (staging folder, previous-backup rotation, storage check, restore sanity checks). Archive names, file layout and checksum format are unchanged, so older backups still restore.
+- Tested on Linux with a fake Termux folder, not on a real device.
 
 ## Development and tests
 

@@ -1,0 +1,2 @@
+[console_scripts]
+tbackup = termux_backup.cli:main

@@ -27,7 +27,12 @@ width(){
 
 hide_cursor(){ printf '\033[?25l'; }
 show_cursor(){ printf '\033[?7h\033[?25h'; }
-trap show_cursor EXIT
+cleanup_exit(){
+  show_cursor
+  # An unfinished backup is only ever a staging folder; the last good backup is never touched.
+  [[ -n ${STAGE_DIR:-} && -d $STAGE_DIR ]] && rm -rf "$STAGE_DIR"
+}
+trap cleanup_exit EXIT
 trap 'exit 130' INT TERM
 
 line(){ printf "${DIM}────────────────────────────────────────────────────────${RESET}\n"; }
@@ -197,7 +202,8 @@ pack(){ # ARCHIVE DIR
   run "Measuring $key" sh -c 'du -sb "$1" 2>/dev/null | cut -f1 > "$2"' _ "$2" "$tmp"
   total=$(cat "$tmp"); rm -f "$tmp"
   mkdir -p "$HOME/.cache" && numfmt --to=iec "${total:-0}" > "$HOME/.cache/sep-size-$key"
-  ( set -o pipefail; LC_ALL=C tar --checkpoint=51 --checkpoint-action=echo='#' -czf "$1" -C "$2" . 2>&1 | meter "${total:-1}" )
+  # tar exit 1 only means a file changed while it was read (normal in a live HOME); 2+ is a real error
+  ( set -o pipefail; { LC_ALL=C tar --checkpoint=51 --checkpoint-action=echo='#' -czf "$1" -C "$2" . 2>&1; rc=$?; ((rc==1)) && rc=0; exit "$rc"; } | meter "${total:-1}" )
 }
 
 demo(){
@@ -229,7 +235,15 @@ printf "  ${DIM}Destination:${RESET} ${BACKUP_DIR}\n\n"
 command -v tar >/dev/null 2>&1 || fail "tar is not available."
 command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is not available."
 
-mkdir -p "$BACKUP_DIR" || fail "Could not create backup directory."
+[[ -d "$HOME/storage/shared" ]] || fail "Shared storage is not set up. Run: termux-setup-storage  (then run the backup again)"
+
+# Build the new backup in a staging folder. The last good backup stays untouched until the new one is verified.
+FINAL_DIR="$BACKUP_DIR"
+PREV_DIR="${FINAL_DIR}-previous"
+STAGE_DIR="${FINAL_DIR}-incomplete"
+rm -rf "$STAGE_DIR" "$PREV_DIR"
+mkdir -p "$STAGE_DIR" || fail "Could not create backup directory."
+BACKUP_DIR="$STAGE_DIR"
 
 step "Collecting system information"
 {
@@ -277,7 +291,7 @@ step "Writing backup manifest"
   echo "SEP TERMUX FULL BACKUP"
   echo "Created: $(date)"
   echo
-  echo "Backup directory: $BACKUP_DIR"
+  echo "Backup directory: $FINAL_DIR"
   echo
   echo "Files:"
   ls -lh "$BACKUP_DIR"
@@ -286,5 +300,17 @@ step "Writing backup manifest"
   cat "$BACKUP_DIR/SHA256SUMS.txt"
 } > "$BACKUP_DIR/BACKUP-MANIFEST.txt"
 
+step "Saving backup"
+if [[ -d "$FINAL_DIR" ]]; then
+  mv "$FINAL_DIR" "$PREV_DIR" || fail "Could not set aside the previous backup. It was left in place."
+fi
+if ! mv "$STAGE_DIR" "$FINAL_DIR"; then
+  [[ -d "$PREV_DIR" ]] && mv "$PREV_DIR" "$FINAL_DIR"
+  fail "Could not save the new backup. The previous backup was kept."
+fi
+BACKUP_DIR="$FINAL_DIR"
+
 printf "\n${GREEN}${BOLD}  ✓ BACKUP COMPLETE${RESET}\n"
-printf "  ${DIM}Location:${RESET} %s\n\n" "$BACKUP_DIR"
+printf "  ${DIM}Location:${RESET} %s\n" "$FINAL_DIR"
+[[ -d "$PREV_DIR" ]] && printf "  ${DIM}Previous backup kept in:${RESET} %s\n" "$PREV_DIR"
+printf "\n"

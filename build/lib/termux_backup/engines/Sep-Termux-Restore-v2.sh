@@ -211,6 +211,7 @@ printf "  ${DIM}Source:${RESET} ${BACKUP_DIR}\n\n"
 
 [[ -d "$BACKUP_DIR" ]] || fail "Backup directory not found: $BACKUP_DIR"
 [[ -f "$BACKUP_DIR/SHA256SUMS.txt" ]] || fail "SHA256SUMS.txt is missing."
+[[ -f "$BACKUP_DIR/termux-home.tar.gz" ]] || fail "termux-home.tar.gz is missing. This is not a complete backup."
 
 printf "  ${YELLOW}⚠${RESET} This restore is intended for a fresh/new Termux installation.\n"
 printf "  Type ${BOLD}RESTORE${RESET} to continue: "
@@ -246,4 +247,6 @@ chmod 700 "$HOME/.ssh" 2>/dev/null || true
 chmod 600 "$HOME"/.ssh/* 2>/dev/null || true
 
 printf "\n${GREEN}${BOLD}  ✓ RESTORE COMPLETE${RESET}\n"
-printf "  ${DIM}Restart Termux for the cleanest result.${RESET}\n\n"
+printf "  ${DIM}Restart Termux for the cleanest result.${RESET}\n"
+printf "  ${DIM}Note: programs installed outside pkg (pip, npm, custom builds) are not reinstalled.${RESET}\n"
+printf "  ${DIM}termux-prefix.tar.gz was not extracted; it is kept in the backup folder.${RESET}\n\n"

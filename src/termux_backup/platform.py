@@ -9,7 +9,7 @@ TERMUX_PREFIX = "/data/data/com.termux/files/usr"
 
 # command -> Termux package that provides it
 PACKAGES = {
-    "awk": "gawk", "bash": "bash", "cat": "coreutils", "cut": "coreutils",
+    "apt-cache": "apt", "awk": "gawk", "bash": "bash", "cat": "coreutils", "cut": "coreutils",
     "date": "coreutils", "df": "coreutils", "dpkg-query": "dpkg", "du": "coreutils",
     "gzip": "gzip", "ls": "coreutils", "mkdir": "coreutils", "mktemp": "coreutils",
     "numfmt": "coreutils", "pkg": "termux-tools", "rm": "coreutils", "sed": "sed",
@@ -26,7 +26,7 @@ REQUIRED = {
         "uname",
     ),
     "restore": (
-        "awk", "bash", "cat", "gzip", "mktemp", "pkg", "rm", "sha256sum", "sleep",
+        "apt-cache", "awk", "bash", "cat", "gzip", "mktemp", "pkg", "rm", "sha256sum", "sleep",
         "tar", "xargs",
     ),
 }
